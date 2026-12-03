@@ -1346,6 +1346,30 @@ body.chest-collecting::after{cursor:default}
 /* Chest-collecting skip button sits above the batch skip would (they never show together). */
 .chest-skip{bottom:18px}
 
+/* Binder: the 名人 tab lists names only, in a denser grid. */
+#frame.xb-wide{max-width:min(100%,1080px)}
+#binderView.xb-famous-view{max-width:min(100%,1080px)}
+#binderView.xb-famous-view h2{text-align:center}
+#binderView.xb-famous-view #binderCount{text-align:center}
+#binderView.xb-famous-view .binder-controls{max-width:760px;margin-left:auto;margin-right:auto}
+#binderView.xb-famous-view #tierFilter{justify-content:center}
+#binderView.xb-famous-view #talentFilter{justify-content:center}
+#binderView.xb-famous-view #binderPager{justify-content:center}
+#binderList.xb-famous{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+#binderList.xb-famous .binder-card{border-radius:12px;min-height:62px}
+#binderList.xb-famous .binder-open{display:flex;align-items:center;justify-content:center;min-height:60px;padding:6px 10px}
+#binderList.xb-famous .thumb{display:none}
+#binderList.xb-famous .binder-favorite{display:none}
+#binderList.xb-famous .hist-mark{display:none}
+#binderList.xb-famous .binder-meta{padding:0;width:100%}
+#binderList.xb-famous .binder-meta strong{font-size:12.5px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;text-align:center}
+#binderList.xb-famous .binder-meta small{display:none}
+#binderList.xb-famous .binder-portrait-meta{display:none}
+/* Binder: locked (uncollected) famous people and the clear-filters chip. */
+#binderList .xb-locked{filter:grayscale(1);opacity:.45;pointer-events:none}
+#binderList.xb-famous .binder-card.xb-locked{background:#e9e3d6}
+.xb-clear-filters{display:block;margin:6px auto 14px;padding:.5em 1.1em;border-radius:99px;border:1px dashed #b08a45;background:#fffaf0cc;color:#5a4320;font:inherit;font-size:11.5px;font-weight:750;cursor:pointer}
+.xb-clear-filters[hidden]{display:none}
 </style></head>
 <body data-screen="home">
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -1431,7 +1455,7 @@ body.chest-collecting::after{cursor:default}
       <div class="binder-tabs"><button id="allTab" aria-pressed="true">全部</button><button id="favoritesTab" aria-pressed="false">已收藏</button></div>
       <div class="binder-sort">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6"></path></svg>
-        <select id="binderSort" aria-label="图鉴排序" title="从高到低排序"><option value="0">最新收录</option><option value="1">体质</option><option value="2">智力</option><option value="3">幸福</option><option value="4">名气</option><option value="5">相貌</option><option value="6">运气</option><option value="7">一生寿命</option></select>
+        <select id="binderSort" aria-label="图鉴排序" title="从高到低排序"><option value="0">最新收录</option><option value="1">体质</option><option value="2">智力</option><option value="3">幸福</option><option value="4">名气</option><option value="5">相貌</option><option value="6">运气</option><option value="7">一生寿命</option><option value="8">卡片品质</option></select>
         <svg class="binder-sort-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"></path></svg>
       </div>
     </div>
@@ -12042,6 +12066,7 @@ function paintBinderSort(){
   binderSortSelect.title=hint;
   // The option nodes are already localized; they are not part of the shared translation dictionary.
   binderSortSelect.replaceChildren(...options.map((name,i)=>new Option(name,String(i))));
+  binderSortSelect.append(new Option('卡片品质','8'));
   binderSortSelect.value=selection;
 }
 document.addEventListener('langchange',paintBinderSort);
@@ -12893,37 +12918,44 @@ document.addEventListener('visibilitychange',()=>{
   presentBatchCard(viewed);
 });
 function updateBinderCount(){
-  byId('binderCount').textContent=`已收录 ${number(save.keys.length)} 张卡 · ${number(save.favorites.length)} 张已收藏`;
+  byId('binderCount').textContent=`已收录 ${number(save.keys.length)} 张卡 · ${number(save.favorites.length)} 张已收藏`+(xbFamousOnly?` · 名人 ${number(xbFamousCollected())} / ${number(HISTORICAL_ROWS.length)} 位`:'');
 }
 function renderBinder(){
   const list=byId('binderList');
   const favored=new Set(save.favorites);
   let keys=binderFilter?save.keys.filter(key=>favored.has(key)):save.keys;
+  if(xbFamousOnly)keys=xbAllFamousKeys();
   if(binderTier!==null)keys=keys.filter(key=>keyTier(key)===binderTier);
   if(binderTalent!==null)keys=keys.filter(key=>xbTagsOf(key).has(binderTalent));
   const sortIndex=Number(binderSortSelect.value)-1;
   const ordered=keys.slice().reverse();
-  if(sortIndex>=0){
+  if(sortIndex===7){
+    ordered.sort(xbQualityOrder);
+  }else if(sortIndex>=0){
     ordered.sort((a,b)=>collectionStats(b).values[sortIndex]-collectionStats(a).values[sortIndex]);
   }
   if(binderTalent!==null&&sortIndex<0)ordered.sort((a,b)=>xbTalentMode==='rank'?(xbRankOf(a,binderTalent)-xbRankOf(b,binderTalent)):(xbScoreOf(b)-xbScoreOf(a)));
+  if(xbFamousOnly&&sortIndex<0)ordered.sort(xbQualityOrder);
   tierFilter.classList.toggle('active',binderTier!==null);
   tierFilter.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.tier)===binderTier)));
+  list.classList.toggle('xb-famous',xbFamousOnly);
+  {const _v=document.getElementById('binderView');if(_v)_v.classList.toggle('xb-famous-view',xbFamousOnly);}
+  xbSyncClear();
   byId('allTab').setAttribute('aria-pressed',String(!binderFilter));
   byId('favoritesTab').setAttribute('aria-pressed',String(binderFilter));
   updateBinderCount();
-  const pages=Math.max(1,Math.ceil(keys.length/BINDER_PAGE));binderPage=Math.min(binderPage,pages-1);
+  const pages=Math.max(1,Math.ceil(keys.length/xbPageSize()));binderPage=Math.min(binderPage,pages-1);
   const pager=byId('binderPager');pager.hidden=pages<=1;
   pager.innerHTML=`<button type="button" data-page="-1" aria-label="上一页" ${binderPage?'':'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${binderPage+1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${binderPage<pages-1?'':'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if(keys.length===0){
     list.innerHTML=`<p class="empty">${binderFilter?'暂无收藏':'暂无卡片'}</p>`;
     return;
   }
-  const start=binderPage*BINDER_PAGE,people=ordered.slice(start,start+BINDER_PAGE).map(loadCollectedPerson);
+  const start=binderPage*xbPageSize(),people=ordered.slice(start,start+xbPageSize()).map(loadCollectedPerson);
   list.innerHTML=people.map((p,i)=>{
     const key=personKey(p),active=favored.has(key);
     const label=active?'取消收藏':'收藏档案';
-    return `<article class="binder-card rarity-frame ${RARITIES[p.tier].key}" data-score="${p.score}" style="--i:${Math.min(i,12)}">
+    return `<article class="binder-card rarity-frame ${RARITIES[p.tier].key}${xbFamousOnly&&!xbIsOwnedId(p.id)?' xb-locked':''}" data-score="${p.score}" style="--i:${Math.min(i,12)}">
       <button type="button" class="binder-open" data-person="${key}">
         <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas></span>
         <span class="binder-meta"><strong>${safe(nameOf(p))}</strong>${p.historical?'<i class="hist-mark" title="历史人物（现实存在的人物）">史</i>':''}<small>${birthplaceMarkup(p)} · <span>${Math.floor(p.age/12)||p.age}${p.age>=12?'岁':'个月'}</span></small></span>
@@ -14470,7 +14502,7 @@ fitTitle();
 fitDock();
 window.requestIdleCallback?.(prepareCardBackArt);
 
-/* ================= 连开：任意卡包批量开，可选数量，可跳过动画看总览 ================= */
+/* ================= 连开 / 批量开：任意卡包批量开，可选数量，可跳过动画看总览 ================= */
 {
   if (!document.getElementById('batchBar')) {
     const xbStyle = document.createElement('style');
@@ -14484,6 +14516,7 @@ window.requestIdleCallback?.(prepareCardBackArt);
 .batch-go{padding:6px 16px;border:1px solid #b08a45;border-radius:16px;background:linear-gradient(180deg,#f8e7b7,#e6c46e);color:#4e3518;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation}
 .batch-go:active{transform:scale(.96)}
 .batch-go:disabled{opacity:.5}
+.batch-multi{padding:6px 12px;border-radius:16px;border:1px dashed #b08a45;background:#fffaf0cc;color:#5a4320;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
 .batch-skip-toggle{display:inline-flex;align-items:center;gap:5px;cursor:pointer;opacity:.9}
 .batch-skip-toggle input{width:14px;height:14px;accent-color:#b08a45}
 .batch-skip-live{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;padding:10px 20px;border-radius:18px;border:1px solid #b08a45;background:linear-gradient(180deg,#fff3cf,#e8c46e);color:#4e3518;font:inherit;font-size:13px;font-weight:800;box-shadow:0 6px 20px #0006;cursor:pointer;touch-action:manipulation}
@@ -14499,6 +14532,14 @@ window.requestIdleCallback?.(prepareCardBackArt);
 .batch-row:focus-visible{outline:2px solid #b08a45;outline-offset:1px}
 .batch-name{display:flex;align-items:center;gap:4px;min-width:0}.batch-name b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .batch-row .pts{font-variant-numeric:tabular-nums;opacity:.72;font-size:12px}
+.batch-pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 9px;border-radius:10px;background:#00000008;font-size:13px;color:#4e3518}
+.batch-pick input{width:16px;height:16px;accent-color:#b08a45}
+.batch-pick b{font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-pick span{font-size:11px;opacity:.7}
+.batch-tools{display:flex;gap:8px;margin:0 0 10px}
+.batch-tools button{padding:4px 12px;border-radius:12px;border:1px solid #cbb489;background:#fffdf6;font:inherit;font-size:12px;font-weight:700;color:#4e3518;cursor:pointer}
+.batch-pick-info{margin:8px 0 4px;font-size:12px;font-weight:700;color:#4e3518}
+.batch-pick-info.over{color:#b4452f}
 `;
     document.head.appendChild(xbStyle);
 
@@ -14512,6 +14553,7 @@ window.requestIdleCallback?.(prepareCardBackArt);
       + `<option value="0">全部</option><option value="-1">自定义</option></select>`
       + `<input type="number" id="batchCustom" class="batch-custom" min="1" step="1" inputmode="numeric" aria-label="自定义包数" hidden><span>包</span></label>`
       + `<button type="button" class="batch-go" id="batchGo" disabled>连续开包</button>`
+      + `<button type="button" class="batch-multi" id="batchMulti">多选开包</button>`
       + `<label class="batch-skip-toggle"><input type="checkbox" id="batchSkipMode"> 跳过动画</label>`;
     baseBatchButton.insertAdjacentElement('afterend', xbBar);
 
@@ -14519,6 +14561,7 @@ window.requestIdleCallback?.(prepareCardBackArt);
     const xbCustom = byId('batchCustom');
     const xbGo = byId('batchGo');
     const xbSkipMode = byId('batchSkipMode');
+    const xbMulti = byId('batchMulti');
     const xbSkip = document.createElement('button');
     xbSkip.type = 'button';
     xbSkip.id = 'batchSkipLive';
@@ -14565,6 +14608,7 @@ window.requestIdleCallback?.(prepareCardBackArt);
         xbCustom.max = String(Math.max(1, owned));
         if (custom && !xbCustom.value) xbCustom.value = String(Math.min(10, owned));
         xbGo.disabled = busy || !chosen;
+        xbMulti.disabled = busy;
         if (!chosen) {
           xbGo.textContent = '请先选数量';
           xbGo.title = '先在左边选一个连开数量';
@@ -14579,13 +14623,18 @@ window.requestIdleCallback?.(prepareCardBackArt);
       }
     }
 
+    function xbRemaining() {
+      if (!xbRun) return 0;
+      return xbRun.plan.reduce((sum, entry) => sum + Math.max(0, entry.left), 0);
+    }
+
     function xbLive() {
       if (!xbRun || xbRun.skipMode) {
         xbSkip.hidden = true;
         return;
       }
       xbSkip.hidden = false;
-      xbSkip.textContent = `跳过动画 · 还剩 ${xbRun.remaining} 包`;
+      xbSkip.textContent = `跳过动画 · 还剩 ${xbRemaining()} 包`;
     }
 
     function xbClearWatchdog() {
@@ -14595,15 +14644,47 @@ window.requestIdleCallback?.(prepareCardBackArt);
       }
     }
 
+    /* 取下一个要开的包（跨种类）：返回 null 表示全部开完。 */
+    function xbNextKey() {
+      const run = xbRun;
+      if (!run) return null;
+      while (run.index < run.plan.length) {
+        const entry = run.plan[run.index];
+        if (entry.left > 0 && (save.packs[entry.key] ?? 0) > 0) return entry.key;
+        run.index += 1;
+      }
+      return null;
+    }
+
+    function xbSwitchTo(key) {
+      if (save.currentPack === key) return;
+      save.currentPack = key;
+      storeSave();
+      try {
+        syncCurrentPack();
+      } catch (error) {
+        console.warn('切换卡包失败', error);
+      }
+    }
+
+    function xbSpend(key) {
+      const entry = xbRun && xbRun.plan.find((item) => item.key === key);
+      if (entry) entry.left = Math.max(0, entry.left - 1);
+      xbRun && (xbRun.opened += 1);
+    }
+
     function xbStep() {
       const run = xbRun;
       if (!run) return;
       xbClearWatchdog();
-      if (run.remaining <= 0 || !(save.packs[run.packKey] > 0)) {
+      const key = xbNextKey();
+      if (!key) {
         xbFinish();
         return;
       }
       try {
+        xbSwitchTo(key);
+        run.lastKey = key;
         createPending();
         if (!pending) {
           xbFinish();
@@ -14622,21 +14703,22 @@ window.requestIdleCallback?.(prepareCardBackArt);
     function xbCollectRest() {
       const run = xbRun;
       if (!run) return;
-      for (let guard = 0; run.remaining > 0 && guard < 2000; guard++) {
-        if (!(save.packs[run.packKey] > 0)) break;
-        createPending();
-        if (!pending) break;
-        let person;
+      for (let guard = 0; guard < 4000; guard++) {
+        const key = xbNextKey();
+        if (!key) break;
         try {
-          person = collectPendingPack(true);
+          xbSwitchTo(key);
+          run.lastKey = key;
+          createPending();
+          if (!pending) break;
+          const person = collectPendingPack(true);
+          pending = null;
+          run.cards.push(person, ...revealQueue);
+          xbSpend(key);
         } catch (error) {
           console.warn('连开抽卡失败', error);
           break;
         }
-        pending = null;
-        run.cards.push(person, ...revealQueue);
-        run.remaining -= 1;
-        run.opened += 1;
       }
       xbLive();
     }
@@ -14761,14 +14843,99 @@ window.requestIdleCallback?.(prepareCardBackArt);
       }, true);
     }
 
-    function xbStart() {
+    /* 多选开包：把选中的几种包一次性开掉，一次最多 100 张卡。 */
+    const XB_MULTI_CAP = 100;
+
+    function xbOpenMulti() {
+      if (xbRun || opening || swapping || grip || chestBusy || !levelDialog.hidden) return;
+      const keys = ownedPacks().filter((key) => !namePackKind());
+      const rows = keys.map((key) => {
+        const kind = packKind(key);
+        const count = save.packs[key] ?? 0;
+        return `<label class="batch-pick" data-key="${key}">
+          <input type="checkbox">
+          <b>${safe(kind.name)} · ${packCards(key)} 张</b>
+          <span>×${count}</span></label>`;
+      }).join('');
+      openDialog(
+        '多选开包',
+        `<p class="batch-hint">勾选要开的种类，一次最多 ${XB_MULTI_CAP} 张卡。</p>`
+        + `<div class="batch-tools"><button type="button" data-all="1">全选</button><button type="button" data-all="0">清空</button></div>`
+        + `<div class="batch-list">${rows || '<p class="empty">没有可开的卡包</p>'}</div>`
+        + `<p class="batch-pick-info" id="batchMultiInfo"></p>`
+        + `<label class="batch-skip-toggle" style="margin:10px 0"><input type="checkbox" id="batchMultiSkip"> 跳过动画</label>`
+        + `<div class="share-actions"><button type="button" class="claim" id="batchMultiGo">开始开包</button></div>`,
+      );
+      const body = byId('dialogBody');
+      const info = body.querySelector('#batchMultiInfo');
+      const go = body.querySelector('#batchMultiGo');
+      const picks = [...body.querySelectorAll('.batch-pick')];
+
+      const planFromPicks = () => {
+        let budget = XB_MULTI_CAP;
+        let rawPacks = 0;
+        let rawCards = 0;
+        const plan = [];
+        for (const row of picks) {
+          if (!row.querySelector('input').checked) continue;
+          const key = row.dataset.key;
+          const left = save.packs[key] ?? 0;
+          const per = packCards(key) || 1;
+          rawPacks += left;
+          rawCards += left * per;
+          const take = Math.min(left, Math.floor(budget / per));
+          if (take > 0) {
+            plan.push({ key, left: take });
+            budget -= take * per;
+          }
+        }
+        return { plan, packs: plan.reduce((n, entry) => n + entry.left, 0), cards: XB_MULTI_CAP - budget, rawPacks, rawCards };
+      };
+
+      const paint = () => {
+        const { plan, packs, cards, rawPacks, rawCards } = planFromPicks();
+        const truncated = rawCards > cards;
+        info.textContent = `已选 ${rawPacks} 包 · ${rawCards} 张卡`
+          + (truncated ? `，本次开 ${packs} 包 · ${cards} 张（上限 ${XB_MULTI_CAP} 张，超出部分保留）` : '');
+        info.classList.toggle('over', truncated);
+        go.disabled = plan.length === 0;
+      };
+
+      picks.forEach((row) => row.querySelector('input').addEventListener('change', paint));
+      body.querySelectorAll('[data-all]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const on = button.dataset.all === '1';
+          picks.forEach((row) => { row.querySelector('input').checked = on; });
+          paint();
+        });
+      });
+
+      body.querySelector('#batchMultiGo').addEventListener('click', () => {
+        const { plan } = planFromPicks();
+        if (!plan.length) return;
+        const skip = body.querySelector('#batchMultiSkip').checked;
+        xbSkipMode.checked = skip;
+        dialog.close();
+        setTimeout(() => xbStart(plan), 0);
+      });
+
+      picks.forEach((row) => { row.querySelector('input').checked = true; });
+      paint();
+    }
+
+    function xbStart(planArg) {
       if (xbRun || opening || swapping || grip || chestBusy || dialog.open || !levelDialog.hidden) return;
       if (screen !== 'home') return;
-      if (xbSelect.value === '') return;
-      const owned = xbOwned();
-      if (owned < 1 || namePackKind()) return;
-      const total = Math.max(1, Math.min(xbWanted(), owned));
-      xbRun = { packKey: save.currentPack, total, remaining: total, opened: 0, cards: [], skipMode: xbSkipMode.checked, watchdog: 0, startWatchdog: 0 };
+      let plan = planArg;
+      if (!plan) {
+        if (xbSelect.value === '') return;
+        const owned = xbOwned();
+        if (owned < 1 || namePackKind()) return;
+        plan = [{ key: save.currentPack, left: Math.max(1, Math.min(xbWanted(), owned)) }];
+      }
+      plan = plan.filter((entry) => entry.left > 0 && (save.packs[entry.key] ?? 0) > 0);
+      if (!plan.length) return;
+      xbRun = { plan, index: 0, lastKey: plan[0].key, opened: 0, cards: [], skipMode: xbSkipMode.checked, watchdog: 0, startWatchdog: 0 };
       batchOpening = true;
       baseBatchButton.disabled = true;
       xbBar.hidden = true;
@@ -14784,19 +14951,8 @@ window.requestIdleCallback?.(prepareCardBackArt);
         xbFinish();
         return;
       }
-      /* 撕包动画万一没走完（后台标签页、音频锁死等），6 秒后直接结算，不让连开卡住。 */
-      xbRun.startWatchdog = setTimeout(() => {
-        if (!xbRun || xbRun.opened > 0) return;
-        console.warn('开包动画未完成，改为直接结算');
-        try {
-          recoverPackInput();
-        } catch (error) {
-          console.warn('连开回退清理失败', error);
-        }
-        xbCollectRest();
-        xbFinish();
-      }, 6000);
       try {
+        xbSwitchTo(xbRun.plan[0].key);
         createPending();
         if (!pending) {
           xbFinish();
@@ -14834,8 +14990,7 @@ window.requestIdleCallback?.(prepareCardBackArt);
         xbRun.startWatchdog = 0;
       }
       xbRun.cards.push(person, ...revealQueue);
-      xbRun.remaining = Math.max(0, xbRun.remaining - 1);
-      xbRun.opened += 1;
+      xbSpend(xbRun.lastKey);
       xbLive();
       /* 音频/动画时钟万一没有回调，也要继续往下开。 */
       xbRun.watchdog = setTimeout(() => {
@@ -14847,7 +15002,34 @@ window.requestIdleCallback?.(prepareCardBackArt);
       presentBatchCard(person);
     };
 
-    xbGo.addEventListener('click', xbStart);
+    /* 普通开包（非连开）遇到多张卡的包时，也能跳过动画直接看总览。 */
+    const xbQuick = document.createElement('button');
+    xbQuick.type = 'button';
+    xbQuick.id = 'batchQuickSkip';
+    xbQuick.className = 'batch-skip-live';
+    xbQuick.hidden = true;
+    xbQuick.textContent = '跳过动画 · 看总览';
+    document.body.appendChild(xbQuick);
+    xbQuick.addEventListener('click', () => {
+      if (xbRun || screen !== 'result' || resultSource !== 'home' || revealTotal <= 1) return;
+      const cards = viewed ? [viewed, ...revealQueue] : revealQueue.slice();
+      revealQueue = [];
+      try {
+        prepareNext();
+      } catch (error) {
+        console.warn('跳过多张卡动画失败', error);
+      }
+      if (cards.length) xbSummary({ opened: 1, cards });
+    });
+    setInterval(() => {
+      try {
+        xbQuick.hidden = !(!xbRun && screen === 'result' && resultSource === 'home' && revealTotal > 1 && !!viewed);
+      } catch (error) {
+        xbQuick.hidden = true;
+      }
+    }, 400);
+    xbGo.addEventListener('click', () => xbStart());
+    xbMulti.addEventListener('click', xbOpenMulti);
     xbSelect.addEventListener('change', () => {
       if (Number(xbSelect.value) === -1) xbCustom.focus();
       xbRefresh();
@@ -15333,6 +15515,213 @@ window.requestIdleCallback?.(prepareCardBackArt);
     }, 500);
     xbPaint();
   }
+}
+
+
+/* 图鉴扩展：名人专辑（含未收集，灰色）、一键清除所有筛选。 */
+{
+  var xbFamousOnly = false;
+  var xbFamousIds = null;
+  var xbCollectedCache = { size: -1, map: new Map() };
+
+  var xbPageSize = function () {
+    return xbFamousOnly ? 12 : BINDER_PAGE;
+  };
+
+  var xbFamousIdSet = function () {
+    if (!xbFamousIds) {
+      var set = new Set();
+      for (var tier = 0; tier < HISTORICAL_TIERS.length; tier++) {
+        var list = HISTORICAL_TIERS[tier];
+        for (var i = 0; i < list.length; i++) set.add(list[i][1].identity.id);
+      }
+      xbFamousIds = set;
+    }
+    return xbFamousIds;
+  };
+
+  var xbCollectedIndex = function () {
+    if (xbCollectedCache.size !== save.keys.length) {
+      var map = new Map();
+      for (var i = 0; i < save.keys.length; i++) {
+        var id = Number(save.keys[i].split(':')[0]);
+        if (!map.has(id)) map.set(id, -i);
+      }
+      xbCollectedCache = { size: save.keys.length, map: map };
+    }
+    return xbCollectedCache.map;
+  };
+
+  var xbIsOwnedId = function (id) {
+    return xbCollectedIndex().has(id);
+  };
+
+  /* 已拥有的名人用自己那张卡，未拥有的用该名人的第一个年龄阶段作代表。 */
+  var xbOwnedKeyById = function () {
+    var map = new Map();
+    for (var i = 0; i < save.keys.length; i++) {
+      var key = save.keys[i];
+      var id = Number(key.split(':')[0]);
+      if (!map.has(id)) map.set(id, key);
+    }
+    return map;
+  };
+
+  var xbAllFamousKeys = function () {
+    var owned = xbOwnedKeyById();
+    var seen = new Set();
+    var keys = [];
+    for (var tier = 0; tier < HISTORICAL_TIERS.length; tier++) {
+      var list = HISTORICAL_TIERS[tier];
+      for (var i = 0; i < list.length; i++) {
+        var entry = list[i][1];
+        var id = entry.identity.id;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        keys.push(owned.get(id) || (id + ':' + entry.start));
+      }
+    }
+    return keys;
+  };
+
+  /* 最高一项特质的世界排名（六维 + 天赋里名次最好的那个），外加卡片总分。 */
+  var xbMetricCache = new Map();
+  var xbFamousMetric = function (key) {
+    if (!xbMetricCache.has(key)) {
+      var best = Infinity;
+      var score = 0;
+      try {
+        var person = loadPerson(key);
+        score = person.score || 0;
+        var attributes = person.attributes || [];
+        for (var a = 0; a < attributes.length; a++) {
+          var rank = attributes[a].rank;
+          if (rank > 0 && rank < best) best = rank;
+        }
+        var tags = person.tags || [];
+        for (var t = 0; t < tags.length; t++) {
+          var tagRank = tags[t].rank;
+          if (tagRank > 0 && tagRank < best) best = tagRank;
+        }
+      } catch (error) {
+        best = Infinity;
+      }
+      xbMetricCache.set(key, { best: best, score: score });
+    }
+    return xbMetricCache.get(key);
+  };
+
+  /* 卡片品质：最高一项特质的世界排名越靠前越好，同排名看卡片总分。 */
+  var xbQualityOrder = function (a, b) {
+    if (xbFamousOnly) {
+      var groupA = xbIsOwnedId(Number(a.split(':')[0])) ? 0 : 1;
+      var groupB = xbIsOwnedId(Number(b.split(':')[0])) ? 0 : 1;
+      if (groupA !== groupB) return groupA - groupB;
+    }
+    var metricA = xbFamousMetric(a);
+    var metricB = xbFamousMetric(b);
+    if (metricA.best !== metricB.best) return metricA.best - metricB.best;
+    if (metricB.score !== metricA.score) return metricB.score - metricA.score;
+    return Number(a.split(':')[0]) - Number(b.split(':')[0]);
+  };
+  var xbFamousOrder = function (a, b) {
+    var idA = Number(a.split(':')[0]);
+    var idB = Number(b.split(':')[0]);
+    var groupA = xbIsOwnedId(idA) ? 0 : 1;
+    var groupB = xbIsOwnedId(idB) ? 0 : 1;
+    if (groupA !== groupB) return groupA - groupB;
+    var metricA = xbFamousMetric(a);
+    var metricB = xbFamousMetric(b);
+    if (metricA.best !== metricB.best) return metricA.best - metricB.best;
+    if (metricB.score !== metricA.score) return metricB.score - metricA.score;
+    return idA - idB;
+  };
+
+  /* 后台分批预热排名缓存，避免第一次点开名人页时集中计算。 */
+  var xbPrimeTimer = 0;
+  var xbPrimeQueue = null;
+  var xbPrime = function () {
+    if (!xbPrimeQueue) xbPrimeQueue = xbAllFamousKeys();
+    var slice = xbPrimeQueue.splice(0, 60);
+    for (var i = 0; i < slice.length; i++) xbFamousMetric(slice[i]);
+    if (xbPrimeQueue.length) xbPrimeTimer = setTimeout(xbPrime, 40);
+  };
+  window.setTimeout(xbPrime, 1500);
+  var xbFamousCollected = function () {
+    var famous = xbFamousIdSet();
+    var ids = xbCollectedIndex();
+    var count = 0;
+    ids.forEach(function (value, id) {
+      if (famous.has(id)) count += 1;
+    });
+    return count;
+  };
+
+  /* 名人标签页 */
+  var xbTabs = document.querySelector('.binder-tabs');
+  if (xbTabs && !document.getElementById('xbFamousTab')) {
+    var xbBtn = document.createElement('button');
+    xbBtn.type = 'button';
+    xbBtn.id = 'xbFamousTab';
+    xbBtn.textContent = '名人';
+    xbBtn.setAttribute('aria-pressed', 'false');
+    xbTabs.appendChild(xbBtn);
+    xbBtn.addEventListener('click', function () {
+      xbFamousOnly = !xbFamousOnly;
+      xbBtn.setAttribute('aria-pressed', String(xbFamousOnly));
+      binderPage = 0;
+      renderBinder();
+    });
+  }
+
+  /* 一键清除所有筛选 */
+  var xbClear = document.createElement('button');
+  xbClear.type = 'button';
+  xbClear.id = 'xbClearFilters';
+  xbClear.className = 'xb-clear-filters';
+  xbClear.textContent = '清除筛选';
+  xbClear.hidden = true;
+  var xbAnchor = document.getElementById('talentFilter') || document.getElementById('tierFilter');
+  if (xbAnchor) xbAnchor.insertAdjacentElement('afterend', xbClear);
+  xbClear.addEventListener('click', function () {
+    xbFamousOnly = false;
+    binderFilter = false;
+    binderTier = null;
+    try {
+      binderTalent = null;
+    } catch (error) {
+      console.warn('清除天赋筛选失败', error);
+    }
+    binderPage = 0;
+    var famousTab = document.getElementById('xbFamousTab');
+    if (famousTab) famousTab.setAttribute('aria-pressed', 'false');
+    try {
+      if (typeof xbPaint === 'function') xbPaint();
+    } catch (error) {
+      console.warn('刷新天赋按钮失败', error);
+    }
+    renderBinder();
+  });
+
+  /* 名人页把整个 frame 放宽，避免只占屏幕中间一半。 */
+  var xbSyncWidth = function () {
+    var frame = document.getElementById('frame');
+    if (!frame) return;
+    var wide = xbFamousOnly && document.body.dataset.screen === 'binder';
+    frame.classList.toggle('xb-wide', wide);
+  };
+  window.addEventListener('load', function () { setTimeout(xbSyncWidth, 0); });
+  new MutationObserver(xbSyncWidth).observe(document.body, { attributes: true, attributeFilter: ['data-screen'] });
+  var xbSyncClear = function () {
+    var active = xbFamousOnly || binderFilter || binderTier !== null;
+    try {
+      if (binderTalent !== null && binderTalent !== undefined) active = true;
+    } catch (error) {
+      console.warn('读取天赋筛选失败', error);
+    }
+    xbClear.hidden = !active;
+    xbSyncWidth();
+  };
 }
 
 })();
